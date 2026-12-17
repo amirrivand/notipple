@@ -83,17 +83,30 @@ export function createStack(defaults = {}) {
       percent: Math.min(100, Math.max(0, percent)),
     });
   };
-  show.fetch = (input, options, init) =>
-    show.promise(
-      fetch(input, init).then((response) => {
-        if (!response.ok)
-          throw Object.assign(new Error("HTTP " + response.status), {
-            response,
-          });
-        return response;
-      }),
-      options,
-    );
+  show.fetch = (input, { client, ...messages }, init) => {
+    async function run() {
+      if (typeof input === "function") return input();
+      if (client !== undefined) {
+        if (typeof input !== "string" || typeof client?.request !== "function")
+          throw new TypeError(
+            "Expected a URL string and a client with request(config)",
+          );
+        // Keep the receiver, interceptors, status policy and result intact.
+        return client.request({ ...init, url: input });
+      }
+      const response = await fetch(input, init);
+      if (!response.ok)
+        throw Object.assign(new Error("HTTP " + response.status), { response });
+      return response;
+    }
+    return show.promise(run(), messages);
+  };
+  show.fetch.withClient = (client) => {
+    if (typeof client?.request !== "function")
+      throw new TypeError("Expected client.request(config)");
+    return (url, messages, config) =>
+      show.fetch(url, { ...messages, client }, config);
+  };
 
   for (const kind of ["alert", "confirm", "prompt"]) {
     show[kind] = async (message, options = {}) => {

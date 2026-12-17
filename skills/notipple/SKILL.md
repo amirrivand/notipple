@@ -43,7 +43,8 @@ Both imports share the same toast instance. Never mount that instance twice. For
 
 ## Progress, dialogs and custom UI
 
-- Use toast.progress(message, percent, { id }) for measured progress. Update the same ID and settle with success or error. toast.fetch(input, messages, init?) returns a Response and rejects on non-2xx. Handle rejections.
+- Use toast.progress(message, percent, { id }) for measured progress. Update the same ID and settle with success or error. Native toast.fetch(input, messages, init?) returns a Response and rejects on non-2xx. Handle rejections.
+- Reuse the app's Axios instance via const request = toast.fetch.withClient(api) then request(url, messages, config), or toast.fetch(url, { ...messages, client: api }, config). For inferred types use toast.fetch(() => api.get(url), messages). Preserve client status rules and interceptor outputs. Avoid duplicate error feedback. Axios is optional.
 - Mount before awaiting toast.prompt(message, options) for string or null, toast.approve or toast.confirm for boolean, and toast.alert for void. Treat cancellation explicitly. Do not patch browser globals by default. Only use toast.installDialogs({prompt:true,alert:true}) when all callers can await the results. Retain the restore function. Native synchronous contracts change.
 - Use parts for scoped className and style, icons for fresh DOM nodes, render for toast markup and dialog.customize for live controls. Preserve focus and keyboard actions. Test touch, vertical scroll, horizontal swipe and pointer cancellation. Mark custom controls with data-notipple-no-swipe.
 

@@ -236,8 +236,13 @@ test("touch distinguishes taps, scrolling, cancellation and swipes", () => {
   Object.defineProperty(card, "offsetWidth", { value: 320 });
   card.setPointerCapture = () => {};
   const touch = (clientX, clientY) => ({
-    target: card, pointerId: 1, pointerType: "touch", isPrimary: true,
-    clientX, clientY, timeStamp: 10,
+    target: card,
+    pointerId: 1,
+    pointerType: "touch",
+    isPrimary: true,
+    clientX,
+    clientY,
+    timeStamp: 10,
   });
   const start = touch(160, 20);
   card.onpointerdown(start);
@@ -254,5 +259,49 @@ test("touch distinguishes taps, scrolling, cancellation and swipes", () => {
   card.onpointermove(touch(20, 20));
   card.onpointerup(touch(20, 20));
   assert.equal(cards().length, 1);
+  view.destroy();
+});
+
+test("bound and one-off clients retain their receiver, config and result", async () => {
+  const toast = browser();
+  const view = toast.mount();
+  const response = { data: "Ready" };
+  const options = { loading: "Wait", success: (r) => r.data, error: "Failed" };
+  const client = {
+    calls: [],
+    async request(config) {
+      this.calls.push(config);
+      return response;
+    },
+  };
+  const request = toast.fetch.withClient(client);
+  const config = { method: "post", data: { id: 5 } };
+  assert.equal(await request("/items", options, config), response);
+  assert.equal(await toast.fetch("/me", { ...options, client }), response);
+  assert.deepEqual(client.calls, [
+    { ...config, url: "/items" },
+    { url: "/me" },
+  ]);
+  assert.equal(cards()[0].textContent, "Ready");
+  assert.equal("url" in config, false);
+  view.destroy();
+});
+
+test("client and task failures preserve the exact error and update the toast", async () => {
+  const toast = browser();
+  const view = toast.mount();
+  const reason = new Error("interceptor");
+  const fail = () => {
+    throw reason;
+  };
+  const options = { loading: "Wait", success: "Ok", error: (e) => e.message };
+  await assert.rejects(
+    toast.fetch("/items", { ...options, client: { request: fail } }),
+    (e) => e === reason,
+  );
+  assert.equal(cards()[0].dataset.type, "error");
+  await assert.rejects(toast.fetch(fail, options), (e) => e === reason);
+  assert.equal(cards()[0].textContent, "interceptor");
+  assert.equal(await toast.fetch(async () => 42, options), 42);
   view.destroy();
 });

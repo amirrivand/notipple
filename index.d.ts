@@ -87,6 +87,34 @@ export interface PromptOptions extends DialogOptions {
   placeholder?: string;
   required?: boolean;
 }
+export type Feedback<T> = NotificationOptions & {
+  loading: string;
+  success: string | ((value: T) => string);
+  error: string | ((reason: unknown) => string);
+};
+type Client = { request(config: never): Promise<unknown> };
+type Config<C extends Client> = Omit<Parameters<C["request"]>[0], "url">;
+type Result<C extends Client> = Awaited<ReturnType<C["request"]>>;
+export interface FetchWithFeedback {
+  <T>(task: () => Promise<T>, options: Feedback<T>): Promise<T>;
+  <C extends Client>(
+    url: string,
+    options: Feedback<Result<C>> & { client: C },
+    config?: Config<C>,
+  ): Promise<Result<C>>;
+  (
+    input: RequestInfo | URL,
+    options: Feedback<Response> & { client?: never },
+    init?: RequestInit,
+  ): Promise<Response>;
+  withClient<C extends Client>(
+    client: C,
+  ): <T = Result<C>>(
+    url: string,
+    options: Feedback<T>,
+    config?: Config<C>,
+  ) => Promise<T>;
+}
 export type Stack = Show &
   Record<Type, Show> & {
     alert(message: string, options?: DialogOptions): Promise<void>;
@@ -101,24 +129,9 @@ export type Stack = Show &
       percent: number,
       options?: NotificationOptions,
     ): Id;
-    fetch(
-      input: RequestInfo | URL,
-      options: NotificationOptions & {
-        loading: string;
-        success: string | ((response: Response) => string);
-        error: string | ((reason: unknown) => string);
-      },
-      init?: RequestInit,
-    ): Promise<Response>;
+    fetch: FetchWithFeedback;
     dismiss(id?: Id): void;
-    promise<T>(
-      task: Promise<T>,
-      options: NotificationOptions & {
-        loading: string;
-        success: string | ((value: T) => string);
-        error: string | ((reason: unknown) => string);
-      },
-    ): Promise<T>;
+    promise<T>(task: Promise<T>, options: Feedback<T>): Promise<T>;
     mount(
       parent?: HTMLElement,
       options?: StackOptions,

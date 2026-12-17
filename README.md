@@ -6,7 +6,7 @@
 
 **Zero runtime dependencies** · **Optional React 18+** · **TypeScript declarations** · **MIT**
 
-[Quick start](#quick-start) · [React](#react) · [RTL and LTR](#rtl-and-ltr) · [Async feedback](#async-feedback) · [Dialogs](#dialogs) · [Touch](#touch-controls) · [Styling](#design-your-own-stack) · [API](#api) · [Agent skill](#agent-skill)
+[Quick start](#quick-start) · [React](#react) · [RTL and LTR](#rtl-and-ltr) · [Async feedback](#async-feedback) · [Axios](#bring-your-own-axios-instance) · [Dialogs](#dialogs) · [Touch](#touch-controls) · [Styling](#design-your-own-stack) · [API](#api) · [Agent skill](#agent-skill)
 
 ## Quick start
 
@@ -151,6 +151,40 @@ async function getProfile() {
   return response.json();
 }
 ```
+
+### Bring your own Axios instance
+
+Use your existing instance to keep its base URL, headers, interceptors, cancellation and status policy. Axios remains optional. Bind once per stack or pass a client for a single call.
+
+```ts
+import type { AxiosInstance, AxiosResponse } from "axios";
+import { toast } from "notipple";
+
+type Profile = { name: string };
+
+export function profileRequests(api: AxiosInstance) {
+  const request = toast.fetch.withClient(api);
+  const messages = {
+    loading: "Loading profile…",
+    success: "Profile loaded",
+    error: "Could not load profile",
+  };
+
+  return {
+    load: (signal: AbortSignal) =>
+      request<AxiosResponse<Profile>>("/me", messages, { signal }),
+    refresh: () =>
+      toast.fetch("/me", { ...messages, client: api }, { params: { fresh: true } }),
+    rename: (name: string) =>
+      toast.fetch(() => api.patch<Profile>("/me", { name }), {
+        ...messages,
+        success: ({ data }) => "Saved " + data.name,
+      }),
+  };
+}
+```
+
+With a client, the third argument is client configuration (for Axios use `data` for the body). Notipple calls `client.request({ ...config, url })` and passes the resolved value or rejection through unchanged. A response interceptor may return the data directly. Match your result type to that contract. For automatic result inference, use the callback form with your typed client method. If you already started the request, use `toast.promise`. Cancellation follows the error path. Avoid duplicate error notifications from interceptors.
 
 ## Dialogs
 
