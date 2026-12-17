@@ -4,26 +4,68 @@
   "description": "Animated, swipeable notification stacks for the browser with an optional React adapter.",
   "author": "Amir Mohammad Rivand",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/amirrivand/notipple.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amirrivand/notipple.git"
+  },
   "homepage": "https://github.com/amirrivand/notipple#readme",
-  "bugs": { "url": "https://github.com/amirrivand/notipple/issues" },
-  "keywords": ["toast", "notifications", "javascript", "react", "rtl", "swipe"],
+  "bugs": {
+    "url": "https://github.com/amirrivand/notipple/issues"
+  },
+  "keywords": [
+    "toast",
+    "notifications",
+    "javascript",
+    "react",
+    "rtl",
+    "swipe"
+  ],
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
   "exports": {
-    ".": { "types": "./index.d.ts", "import": "./index.js" },
-    "./react": { "types": "./react.d.ts", "import": "./react.js" },
-    "./style.css": "./style.css",
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./react": {
+      "types": "./react.d.ts",
+      "import": "./react.js"
+    },
+    "./style.css": {
+      "types": "./style.d.css.ts",
+      "default": "./style.css"
+    },
     "./package.json": "./package.json"
   },
-  "sideEffects": ["*.css"],
-  "files": ["index.js", "index.d.ts", "react.js", "react.d.ts", "style.css"],
+  "sideEffects": [
+    "*.css"
+  ],
+  "files": [
+    "index.js",
+    "dialogs.js",
+    "style.d.css.ts",
+    "index.d.ts",
+    "react.js",
+    "react.d.ts",
+    "style.css",
+    "llms.txt"
+  ],
   "scripts": {
     "test": "node test/stack.test.js",
     "prepublishOnly": "npm test"
   },
-  "peerDependencies": { "react": ">=18" },
-  "peerDependenciesMeta": { "react": { "optional": true } },
-  "devDependencies": { "jsdom": "29.1.1", "react": "19.2.7", "react-dom": "19.2.7" }
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "jsdom": "29.1.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  }
 }

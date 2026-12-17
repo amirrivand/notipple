@@ -59,7 +59,7 @@
   width: 100%;
   overflow: hidden;
   border-radius: var(--notipple-radius, 32px);
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   background:
     linear-gradient(
       110deg,
@@ -88,7 +88,9 @@
 .notipple-card[data-type="warning"] {
   --accent: var(--notipple-warning, #d97706);
 }
-.notipple-card[data-type="loading"] .notipple-badge > svg:first-child {
+.notipple-card[data-type="loading"]
+  .notipple-badge
+  > svg:first-child:not(.notipple-meter) {
   animation: notipple-spin 0.85s linear infinite;
 }
 .notipple-card[data-drag] {
@@ -107,6 +109,7 @@
   }
 }
 .notipple-content {
+  touch-action: inherit;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -247,5 +250,108 @@
   }
   .notipple-progress {
     display: none;
+  }
+}
+.notipple-title,
+.notipple-description {
+  text-align: start;
+}
+.notipple-card .notipple-meter {
+  display: block;
+  animation: none;
+}
+.notipple-badge[role="progressbar"] {
+  font: 600 10px/1 system-ui;
+  direction: ltr;
+}
+.notipple-dialog {
+  position: fixed;
+  margin: auto;
+  width: min(360px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--notipple-fg);
+  background: var(--notipple-bg);
+  border: 1px solid var(--notipple-border);
+  border-radius: 24px;
+  box-shadow: 0 20px 70px #0002;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  transition:
+    opacity 180ms,
+    transform 260ms var(--notipple-ease);
+}
+.notipple-dialog::backdrop {
+  background: var(--notipple-backdrop, #0f172a55);
+  backdrop-filter: blur(6px);
+}
+@starting-style {
+  .notipple-dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+.notipple-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 24px;
+}
+.notipple-dialog strong {
+  font-size: 1.125rem;
+}
+.notipple-dialog p {
+  margin: 0;
+  color: var(--notipple-muted);
+  font-weight: 400;
+}
+.notipple-dialog input,
+.notipple-dialog button {
+  font: inherit;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+  border: 0;
+  border-radius: 12px;
+  padding: 10px 14px;
+  min-width: 0;
+}
+.notipple-dialog footer {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.notipple-dialog button {
+  cursor: pointer;
+  flex: 1;
+  border-radius: 24px;
+  overflow-wrap: anywhere;
+}
+.notipple-dialog button[type="submit"] {
+  background: var(--notipple-primary, #2563eb);
+  color: white;
+}
+.notipple-dialog :focus-visible {
+  outline: 2px solid var(--notipple-primary, #2563eb);
+  outline-offset: 3px;
+}
+.notipple-badge[hidden] {
+  display: none;
+}
+.notipple-stack[data-swipe="false"] .notipple-card {
+  touch-action: auto;
+}
+@media (any-pointer: coarse) {
+  .notipple-stack button,
+  .notipple-dialog input {
+    min-height: var(--notipple-touch-size, 44px);
+    min-width: var(--notipple-touch-size, 44px);
+    touch-action: manipulation;
+  }
+  .notipple-dialog input {
+    font-size: max(16px, 1em);
+  }
+  .notipple-content {
+    gap: 10px;
+    padding-block: 10px;
   }
 }

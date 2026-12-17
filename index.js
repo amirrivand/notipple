@@ -1,3 +1,4 @@
+import { createDialogs } from "./dialogs.js";
 const paths = {
   success: "M5 12l5 5L20 7",
   error: "M6 6l12 12M6 18L18 6",
@@ -11,6 +12,28 @@ function applyStyle(node, style = {}) {
     if (key.startsWith("--")) node.style.setProperty(key, value);
     else node.style[key] = value;
   }
+}
+
+// Only undo properties provided by the caller. Layout styles belong to the stack.
+function decorate(node, key, ...sources) {
+  node.dataset.notipplePart = key;
+  const classes = [],
+    styles = {};
+  for (const source of sources) {
+    const part = source?.[key];
+    if (part?.className)
+      classes.push(...part.className.split(/\s+/).filter(Boolean));
+    Object.assign(styles, part?.style);
+  }
+  node.classList.add(...classes);
+  applyStyle(node, styles);
+  return () => {
+    node.classList.remove(...classes);
+    for (const name of Object.keys(styles)) {
+      if (name.startsWith("--")) node.style.removeProperty(name);
+      else node.style[name] = "";
+    }
+  };
 }
 
 function element(tag, part, text) {
@@ -30,6 +53,7 @@ function icon(type) {
   return svg;
 }
 
+const patched = new Set();
 export function createStack(defaults = {}) {
   const entries = new Map();
   let sequence = 0,
@@ -51,6 +75,68 @@ export function createStack(defaults = {}) {
   }
   for (const type of Object.keys(paths))
     show[type] = (message, options) => show(message, { ...options, type });
+  show.progress = (message, percent, options) => {
+    if (!Number.isFinite(percent))
+      throw new TypeError("Expected a finite progress percentage");
+    return show.loading(message, {
+      ...options,
+      percent: Math.min(100, Math.max(0, percent)),
+    });
+  };
+  show.fetch = (input, options, init) =>
+    show.promise(
+      fetch(input, init).then((response) => {
+        if (!response.ok)
+          throw Object.assign(new Error("HTTP " + response.status), {
+            response,
+          });
+        return response;
+      }),
+      options,
+    );
+
+  for (const kind of ["alert", "confirm", "prompt"]) {
+    show[kind] = async (message, options = {}) => {
+      if (!viewport)
+        throw new Error(
+          "Mount the notification stack before opening a dialog.",
+        );
+      return viewport.dialogs.ask(kind, String(message), options);
+    };
+  }
+  show.approve = show.confirm;
+  show.installDialogs = ({
+    alert = false,
+    prompt = false,
+    ...options
+  } = {}) => {
+    if (!viewport) throw new Error("Mount the stack first.");
+    const owner = viewport;
+    const previous = { alert: window.alert, prompt: window.prompt };
+    const replacements = {
+      alert: (message = "") => show.alert(message, options),
+      prompt: (message = "", value = "") =>
+        show.prompt(message, { ...options, defaultValue: String(value) }),
+    };
+    const keys = Object.keys({ alert, prompt }).filter((key) =>
+      key === "alert" ? alert : prompt,
+    );
+    if (keys.some((key) => patched.has(key)))
+      throw new Error("Dialog already replaced");
+    for (const key of keys) {
+      patched.add(key);
+      window[key] = replacements[key];
+    }
+    function restore() {
+      if (!owner.restores.delete(restore)) return;
+      for (const key of keys) {
+        if (window[key] === replacements[key]) window[key] = previous[key];
+        patched.delete(key);
+      }
+    }
+    owner.restores.add(restore);
+    return restore;
+  };
   show.dismiss = (id) => {
     for (const item of [...entries.values()]) {
       if (id !== undefined && id !== item.id) continue;
@@ -85,7 +171,7 @@ export function createStack(defaults = {}) {
       );
     const config = {
       position: "top-center",
-      dir: document.documentElement.dir || "ltr",
+      dir: "auto",
       theme: "light",
       duration: 10000,
       visible: 3,
@@ -98,9 +184,14 @@ export function createStack(defaults = {}) {
     const root = element("section", "stack");
     root.dataset.notippleStack = "";
     root.setAttribute("aria-label", config.label);
-    root.dir = config.dir;
+    root.dir =
+      config.dir === "auto"
+        ? document.documentElement.dir || "ltr"
+        : config.dir;
     root.dataset.position = config.position;
+    root.dataset.swipe = String(config.swipe !== false);
     root.dataset.theme = config.theme;
+    decorate(root, "stack", config.parts);
     applyStyle(root, config.style);
     const live = element("div", "live");
     live.setAttribute("role", "status");
@@ -204,59 +295,89 @@ export function createStack(defaults = {}) {
         };
         cards.set(item.id, card);
         observer?.observe(content);
-        let x, delta, lastMove, velocity;
+        let gesture;
+        function stopDrag() {
+          gesture = undefined;
+          dragging = false;
+          delete node.dataset.drag;
+          node.style.removeProperty("--x");
+        }
+        card.cancelDrag = () => {
+          if (gesture) stopDrag();
+        };
         node.onpointerdown = (e) => {
-          if (!e.isPrimary || e.button || e.target.closest("button")) return;
-
-          x = e.clientX;
-          lastMove = e.timeStamp;
-          velocity = 0;
-          delta = 0;
+          if (
+            !e.isPrimary ||
+            dragging ||
+            e.button ||
+            e.target.closest(
+              "button,input,textarea,select,a,[contenteditable],[data-notipple-no-swipe]",
+            )
+          )
+            return;
+          gesture = {
+            pointer: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            last: e.timeStamp,
+            velocity: 0,
+            dx: 0,
+            moved: false,
+          };
           node.setPointerCapture(e.pointerId);
           dragging = true;
           layout();
         };
         node.onpointermove = (e) => {
-          if (x === undefined || !e.isPrimary) return;
-          const distance = e.clientX - x;
-          velocity = (distance - delta) / Math.max(1, e.timeStamp - lastMove);
-          lastMove = e.timeStamp;
-          delta = distance;
-          if (config.swipe === false) return;
-          node.dataset.drag = "true";
-          node.style.setProperty("--x", delta + "px");
-        };
-        node.onlostpointercapture = (e) => {
-          if (x === undefined) return;
-          x = undefined;
-          dragging = false;
-          delete node.dataset.drag;
-          const momentum = e.timeStamp - lastMove < 80 ? velocity * 130 : 0;
-          if (
-            config.swipe !== false &&
-            Math.abs(delta) > 10 &&
-            Math.abs(delta + momentum) > node.offsetWidth * 0.28 &&
-            delta * (delta + momentum) > 0
-          ) {
-            node.style.setProperty("--x", Math.sign(delta) * 120 + "%");
-            show.dismiss(item.id);
-          } else {
-            node.style.removeProperty("--x");
-            if (
-              e.pointerType === "touch" &&
-              cards.size > 1 &&
-              Math.abs(delta) < 5
-            )
-              pinned = !pinned;
-            layout();
+          if (gesture?.pointer !== e.pointerId) return;
+          const dx = e.clientX - gesture.x,
+            dy = e.clientY - gesture.y;
+          if (!gesture.moved) {
+            if (Math.hypot(dx, dy) < 7) return;
+            if (Math.abs(dy) > Math.abs(dx) || config.swipe === false) {
+              stopDrag();
+              layout();
+              return;
+            }
+            gesture.moved = true;
+            node.dataset.drag = "true";
           }
+          gesture.velocity =
+            (dx - gesture.dx) / Math.max(1, e.timeStamp - gesture.last);
+          gesture.last = e.timeStamp;
+          gesture.dx = dx;
+          node.style.setProperty("--x", dx + "px");
         };
-        node.onpointercancel = () => {
-          delta = 0;
-          x = undefined;
-          dragging = false;
-          delete node.dataset.drag;
-          node.style.removeProperty("--x");
+        node.onpointerup = (e) => {
+          if (gesture?.pointer !== e.pointerId) return;
+          const { dx, velocity, last, moved, x, y } = gesture;
+          const projection =
+            dx + (e.timeStamp - last < 80 ? velocity * 130 : 0);
+          stopDrag();
+          if (
+            moved &&
+            Math.abs(dx) > 12 &&
+            Math.abs(projection) >
+              node.offsetWidth * (config.swipeThreshold ?? 0.28) &&
+            dx * projection > 0
+          ) {
+            node.style.setProperty("--x", Math.sign(dx) * 120 + "%");
+            show.dismiss(item.id);
+            return;
+          }
+          if (
+            config.tapToExpand !== false &&
+            e.pointerType === "touch" &&
+            cards.size > 1 &&
+            !moved &&
+            Math.hypot(e.clientX - x, e.clientY - y) < 7
+          )
+            pinned = !pinned;
+          layout();
+        };
+        node.onpointercancel = node.onlostpointercapture = (e) => {
+          if (gesture?.pointer !== e.pointerId) return;
+          stopDrag();
           layout();
         };
       }
@@ -265,28 +386,58 @@ export function createStack(defaults = {}) {
         item.type === "loading" ? Infinity : (item.duration ?? config.duration);
       card.reset(duration);
       node.dataset.type = item.type;
+      // The title determines the card layout. Isolate supporting text so it
+      // cannot flip a numeric title or a title written in another script.
+      const dir = item.dir ?? config.dir;
+      node.dir = dir;
+      card.clean?.();
+      const part = (element, name) =>
+        decorate(element, name, config.parts, item.parts);
+      card.clean = part(node, "card");
       content.className = "notipple-content " + (item.className ?? "");
       content.removeAttribute("style");
+      part(content, "content");
       applyStyle(content, item.style);
       content.replaceChildren();
+      const measured = item.type === "loading" && Number.isFinite(item.percent);
       const custom = item.render ?? config.render;
       if (custom) content.append(custom(item, () => show.dismiss(item.id)));
       else {
         const badge = element("span", "badge");
-        badge.append(icon(item.type));
+        if (measured) {
+          badge.textContent = Math.round(item.percent) + "%";
+          badge.setAttribute("role", "progressbar");
+          badge.setAttribute("aria-label", item.message);
+          badge.setAttribute("aria-valuenow", String(item.percent));
+        } else {
+          const factory =
+            item.icon !== undefined ? item.icon : config.icons?.[item.type];
+          if (factory === null) badge.hidden = true;
+          else badge.append(factory ? factory(item) : icon(item.type));
+        }
+        part(badge, "badge");
         const body = element("div", "body");
-        body.append(element("div", "title", item.message));
-        if (item.description)
-          body.append(element("div", "description", item.description));
+        part(body, "body");
+        const title = element("div", "title", item.message);
+        part(title, "title");
+        body.append(title);
+        if (item.description) {
+          const detail = element("div", "description", item.description);
+          detail.dir = dir;
+          part(detail, "description");
+          body.append(detail);
+        }
         content.append(badge, body);
         if (item.action) {
           const action = element("button", "action", item.action.label);
           action.type = "button";
+          action.dir = dir;
           action.onclick = (e) => {
             item.action.onClick(e);
             if (!e.defaultPrevented && entries.get(item.id) === item)
               show.dismiss(item.id);
           };
+          part(action, "action");
           content.append(action);
         }
       }
@@ -294,13 +445,14 @@ export function createStack(defaults = {}) {
         const close = element("button", "close");
         close.type = "button";
         close.setAttribute("aria-label", config.closeLabel);
-        close.append(icon("error"));
+        close.append(config.icons?.close?.(item) ?? icon("error"));
+        part(close, "close");
         close.onclick = () => show.dismiss(item.id);
         content.append(close);
       }
       if (
         (item.progress ?? config.progress ?? true) &&
-        Number.isFinite(duration)
+        (measured || Number.isFinite(duration))
       ) {
         const bar = document.createElementNS(
           "http://www.w3.org/2000/svg",
@@ -318,17 +470,23 @@ export function createStack(defaults = {}) {
         }))
           circle.setAttribute(key, value);
         bar.append(circle);
-        bar.style.animationDuration = duration + "ms";
+        part(bar, "progress");
+        if (measured) {
+          bar.classList.add("notipple-meter");
+          circle.style.strokeDashoffset = String(1 - item.percent / 100);
+        } else bar.style.animationDuration = duration + "ms";
         (content.querySelector(".notipple-badge") ?? content).append(bar);
       }
+      live.dir = dir;
       live.textContent = [item.message, item.description]
         .filter(Boolean)
-        .join(config.dir === "rtl" ? "، " : ", ");
+        .join(dir === "rtl" ? "، " : ", ");
       layout();
     }
     function remove(item) {
       const card = cards.get(item.id);
       if (!card) return;
+      card.cancelDrag();
       card.pause(true);
       observer?.unobserve(card.content);
       cards.delete(item.id);
@@ -384,13 +542,16 @@ export function createStack(defaults = {}) {
     document.addEventListener("pointerdown", unpin);
     window.addEventListener("resize", layout);
     document.addEventListener("visibilitychange", layout);
-    viewport = { put, remove };
+    const dialogs = createDialogs(root, config, decorate);
+    viewport = { put, remove, dialogs, restores: new Set() };
     for (const item of entries.values()) put(item);
     return {
       element: root,
       destroy() {
         if (viewport?.put !== put) return;
+        for (const restore of viewport.restores) restore();
         viewport = undefined;
+        dialogs.destroy();
         document.removeEventListener("pointerdown", unpin);
         window.removeEventListener("resize", layout);
         observer?.disconnect();

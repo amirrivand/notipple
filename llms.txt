@@ -1,0 +1,27 @@
+# Notipple
+
+> Browser ESM notification stack with zero runtime dependencies, TypeScript declarations, and an optional React 18+ adapter.
+
+Install from GitHub with npm install github:amirrivand/notipple. Import "notipple/style.css" once. Import { toast, createStack } from "notipple". In a browser call toast.mount() once after the body exists. In React render one Toaster from "notipple/react" instead. Keep options stable. Server calls are ignored.
+
+toast.success("Saved") returns an ID. toast.loading("Saving…") persists until updated with toast.success("Saved", { id }) or dismissed. toast.promise(task, { loading, success, error }) takes a Promise and preserves its outcome. Handle rejection. Custom renderers return DOM nodes. The default dir is auto per card. Descriptions and actions resolve independently. Force rtl or ltr per message or stack for ambiguous text.
+
+## Progress, dialogs and custom UI
+
+- Use toast.progress(message, percent, { id }) for measured progress. Update the same ID and settle with success or error. toast.fetch(input, messages, init?) returns a Response and rejects on non-2xx. Handle rejections.
+- Mount before awaiting toast.prompt(message, options) for string or null, toast.approve or toast.confirm for boolean, and toast.alert for void. Treat cancellation explicitly. Do not patch browser globals by default. Only use toast.installDialogs({prompt:true,alert:true}) when all callers can await the results. Retain the restore function. Native synchronous contracts change.
+- Use parts for scoped className and style, icons for fresh DOM nodes, render for toast markup and dialog.customize for live controls. Preserve focus and keyboard actions. Test touch, vertical scroll, horizontal swipe and pointer cancellation. Mark custom controls with data-notipple-no-swipe.
+
+## Integration
+
+- [README](https://raw.githubusercontent.com/amirrivand/notipple/main/README.md) — Examples, defaults, accessibility, styling and installation.
+- [Agent skill](https://raw.githubusercontent.com/amirrivand/notipple/main/skills/notipple/SKILL.md) — Integration, migration and verification.
+- [Core API](https://raw.githubusercontent.com/amirrivand/notipple/main/index.d.ts) — Public types and options.
+- [React API](https://raw.githubusercontent.com/amirrivand/notipple/main/react.d.ts) — Toaster props.
+
+## Optional
+
+- [Core](https://raw.githubusercontent.com/amirrivand/notipple/main/index.js)
+- [React adapter](https://raw.githubusercontent.com/amirrivand/notipple/main/react.js)
+- [Styles](https://raw.githubusercontent.com/amirrivand/notipple/main/style.css)
+- [Tests](https://raw.githubusercontent.com/amirrivand/notipple/main/test/stack.test.js)

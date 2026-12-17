@@ -1,0 +1,4 @@
+interface:
+  display_name: "Notipple"
+  short_description: "Integrate and debug Notipple toasts in JavaScript and React"
+  default_prompt: "Use $notipple to add accessible notifications to this app."
